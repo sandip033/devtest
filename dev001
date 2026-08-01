@@ -1,0 +1,49 @@
+trigger:
+- main
+
+pool:
+  vmImage: 'windows-latest'
+
+stages:
+- stage: DeployDHCP
+  displayName: 'Deploy DHCP Server Role'
+  jobs:
+  - deployment: InstallDHCP
+    displayName: 'Install DHCP Server'
+    # Target your Azure DevOps Environment containing the registered VMs
+    environment:
+      name: 'vm' # Replace with your environment name
+      resourceType: VirtualMachine
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: PowerShell@2
+            displayName: 'Install Windows DHCP Feature'
+            inputs:
+              targetType: 'inline'
+              script: |
+                Write-Host "Checking if DHCP Server role is installed..."
+                $check = Get-WindowsFeature -Name DHCP
+                
+                if ($check.Installed -eq $false) {
+                    Write-Host "Installing DHCP Server Role..."
+                    Install-WindowsFeature -Name DHCP -IncludeManagementTools
+                    Write-Host "DHCP Server installation initiated successfully."
+                } else {
+                    Write-Host "DHCP Server role is already installed."
+                }
+              errorActionPreference: 'stop'
+
+          - task: PowerShell@2
+            displayName: 'Authorize & Basic DHCP Post-Install Config'
+            inputs:
+              targetType: 'inline'
+              script: |
+                Write-Host "Starting DHCP Server service..."
+                Set-Service -Name DHCPServer -StartupType Automatic
+                Start-Service -Name DHCPServer -ErrorAction SilentlyContinue
+                
+                # Note: Security group creation and AD authorization 
+                # can be optionally executed here if the VM is domain-joined.
+                Write-Host "DHCP Basic configuration complete."
